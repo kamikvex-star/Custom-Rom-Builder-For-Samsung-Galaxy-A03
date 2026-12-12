@@ -1,4 +1,4 @@
-name: Project Elixir Samsung Galaxy A03
+name: LineageOS 20 Samsung Galaxy A03
 
 permissions:
   contents: read
@@ -17,7 +17,7 @@ jobs:
       - name: Install Dependencies
         run: |
           sudo apt update
-          sudo apt install -y zip xz-utils unzip 7zip aria2 wget android-sdk-libsparse-utils file
+          sudo apt install -y zip gzip xz-utils unzip 7zip aria2 wget android-sdk-libsparse-utils file
 
       - name: Installing Tools
         run: |
@@ -25,15 +25,15 @@ jobs:
           cd lpbinary
           bash install.sh
 
-      - name: Download Project Elixir
+      - name: Download LineageOS 20
         run: |
           cd lpbinary/binary
 
           aria2c -x 8 -s 8 --max-tries=5 --retry-wait=3 \
-          "https://gigenet.dl.sourceforge.net/project/project-elixir/thirteen/gsi/ProjectElixir_3.13_arm64_bgN-13.0-20231105-0917-OFFICIAL.img.xz" \
-          -o system.img.xz
+          "https://gigenet.dl.sourceforge.net/project/andyyan-gsi/lineage-20-td/lineage-20.0-20251021-UNOFFICIAL-arm64_bgN-signed.img.gz" \
+          -o system.img.gz
 
-          unxz system.img.xz
+          gunzip system.img.gz
           ls -lh system.img
 
       - name: Download Binary 9 Images
@@ -51,8 +51,11 @@ jobs:
       - name: Check Image Sizes
         run: |
           cd lpbinary/binary
+
           TOTAL=$(stat -c %s system.img vendor.img product.img system_ext.img | awk '{s+=$1} END {printf "%.0f",s}')
+
           echo "Total image size: $TOTAL"
+
           if [ "$TOTAL" -gt 6761218048 ]; then
             echo "Images exceed partition capacity"
             exit 1
@@ -84,17 +87,20 @@ jobs:
       - name: Create Archive
         run: |
           cd lpbinary/binary
+
           tar -cvf super.tar super.img
           rm -f super.img
-          7z a -mx=3 ProjectElixir-3.13-A035F.7z super.tar
-          sha256sum ProjectElixir-3.13-A035F.7z > SHA256SUMS.txt
+
+          7z a -mx=3 LineageOS-20-A035F.7z super.tar
+
+          sha256sum LineageOS-20-A035F.7z > SHA256SUMS.txt
 
       - name: Upload ROM
         uses: actions/upload-artifact@v4
         with:
-          name: ProjectElixir-A035F
+          name: LineageOS-20-A035F
           path: |
-            lpbinary/binary/ProjectElixir-3.13-A035F.7z
+            lpbinary/binary/LineageOS-20-A035F.7z
             lpbinary/binary/SHA256SUMS.txt
           compression-level: 0
           if-no-files-found: error
