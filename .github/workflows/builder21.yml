@@ -1,0 +1,108 @@
+
+name: LineageOS 21 Samsung Galaxy A03
+
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+
+jobs:
+  Build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Install Dependencies
+        run: |
+          sudo apt update
+          sudo apt install -y zip gzip xz-utils unzip 7zip aria2 wget android-sdk-libsparse-utils file
+
+      - name: Installing Tools
+        run: |
+          git clone https://github.com/Exynos-nigg/lpunpack-lpmake-mirror.git lpbinary
+          cd lpbinary
+          bash install.sh
+
+      - name: Download LineageOS 21
+        run: |
+          cd lpbinary/binary
+
+          aria2c -x 8 -s 8 --max-tries=5 --retry-wait=3 \
+          "https://gigenet.dl.sourceforge.net/project/andyyan-gsi/lineage-21-pre-qpr2-td/lineage-21.0-20261109-UNOFFICIAL-arm64_bgN-signed.img.gz" \
+          -o system.img.gz
+
+          gunzip system.img.gz
+          ls -lh system.img
+
+      - name: Download Binary 9 Images
+        run: |
+          cd lpbinary/binary
+
+          BASE="https://gigenet.dl.sourceforge.net/project/a03-file/A035FXXS9CYG1"
+
+          aria2c -x 8 -s 8 --max-tries=5 "$BASE/vendor.img" -o vendor.img
+          aria2c -x 8 -s 8 --max-tries=5 "$BASE/product.img" -o product.img
+          aria2c -x 8 -s 8 --max-tries=5 "$BASE/system_ext.img" -o system_ext.img
+
+          ls -lh system.img vendor.img product.img system_ext.img
+
+      - name: Check Image Sizes
+        run: |
+          cd lpbinary/binary
+
+          TOTAL=$(stat -c %s system.img vendor.img product.img system_ext.img | awk '{s+=$1} END {printf "%.0f",s}')
+
+          echo "Total image size: $TOTAL"
+
+          if [ "$TOTAL" -gt 6761218048 ]; then
+            echo "Images exceed partition capacity"
+            exit 1
+          fi
+
+      - name: Packing
+        run: |
+          cd lpbinary/binary
+
+          ./lpmake \
+            --metadata-size 65536 \
+            --super-name super \
+            --metadata-slots 3 \
+            --device super:6763315200 \
+            --group main:6761218048 \
+            --partition system:readonly:$(stat -c %s system.img):main \
+            --image system=system.img \
+            --partition vendor:readonly:$(stat -c %s vendor.img):main \
+            --image vendor=vendor.img \
+            --partition product:readonly:$(stat -c %s product.img):main \
+            --image product=product.img \
+            --partition system_ext:readonly:$(stat -c %s system_ext.img):main \
+            --image system_ext=system_ext.img \
+            --sparse \
+            --output super.img
+
+          rm -f system.img vendor.img product.img system_ext.img
+
+      - name: Create Archive
+        run: |
+          cd lpbinary/binary
+
+          tar -cvf super.tar super.img
+          rm -f super.img
+
+          7z a -mx=3 LineageOS-21-A035F.7z super.tar
+
+          sha256sum LineageOS-21-A035F.7z > SHA256SUMS.txt
+
+      - name: Upload ROM
+        uses: actions/upload-artifact@v4
+        with:
+          name: LineageOS-21-A035F
+          path: |
+            lpbinary/binary/LineageOS-21-A035F.7z
+            lpbinary/binary/SHA256SUMS.txt
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
